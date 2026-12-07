@@ -2369,6 +2369,67 @@ final class TenantColumnExtension extends Extension implements ChecksResources
 - Guarantees: a static kind, console only: `rest:check` runs it once per extension and per resource that the checked controllers reach, directly or through their relations, extensions in name order, with `$context->resource`, the resource instance built in the context of `rest:check` (call `text()`, `fields()` or `relations()` on it; `$context->resource::class` is its class). A resource that cannot be built is one `declarations` problem that names its class, the relations that reach it and the error: no check runs on it, and the other resources are still checked. `$context->problem()` reports a problem that names the extension (its name and its registered class) and the resource, and fails `rest:check`. An exception thrown by a check is a problem that names the extension and the resource, after the problems it reported, and so is an exception thrown by `appliesTo()`; the other checks still run. The problems show under `extension checks` (printed when a check ran or reported a problem) and under the `extension_checks` key of `--json` (`checked`, a list of `{extension, resource}`, and `problems`). The checks do not run when the extension list cannot be built: the `extensions` section reports it.
 - Forbids: writes, and checks that read the request or a user. The package cannot check that `toSearchableArray()` or the index settings hold the attributes that an extension declares: a check of the extension can.
 
+### Serving older API versions (`ApiVersions`)
+
+The package ships one extension: `Lomkit\Rest\ApiVersions\ApiVersions`. Listed in `rest.extensions`, it lets a request ask for an older shape of the API, and each change between that shape and the current one translates its request on the way in and its response on the way out. Without it in the list, nothing below runs and `rest.api_versions` is not read.
+
+```php
+// config/rest.php
+'extensions' => [\Lomkit\Rest\ApiVersions\ApiVersions::class],
+
+'api_versions' => [
+    'header' => 'Api-Version',
+    'route_parameter' => null,
+    'default' => null,
+    'versions' => [
+        '2026-01-01' => [],
+        '2026-06-01' => [\App\Rest\Versions\SelectsWereFields::class],
+    ],
+],
+```
+
+```php
+use Lomkit\Rest\ApiVersions\ApiVersionChange;
+use Lomkit\Rest\ApiVersions\ApiVersionContext;
+use Lomkit\Rest\Http\Routing\Endpoint;
+
+final class SelectsWereFields extends ApiVersionChange
+{
+    #[\Override]
+    public function description(): string
+    {
+        return 'search.fields is now search.selects';
+    }
+
+    #[\Override]
+    public function endpoints(): array
+    {
+        return [Endpoint::Search];
+    }
+
+    #[\Override]
+    public function request(array $body, ApiVersionContext $context): array
+    {
+        if (isset($body['search']['fields'])) {
+            $body['search']['selects'] = $body['search']['fields'];
+            unset($body['search']['fields']);
+        }
+
+        return $body;
+    }
+}
+```
+
+- Versions: each key of `versions` names a version, oldest first, and lists the `ApiVersionChange` classes that it introduced. The last key is the current shape. Any string that PHP does not cast to an integer names a version, such as a date or `v2`; `1` or `2026` throw. The order of the list is the order of the versions.
+- Choosing a version: the `header` (`Api-Version` by default), or the route parameter named by `route_parameter`, such as `version` for routes registered under `Route::prefix('{version}')->where(['version' => '\d{4}-\d{2}-\d{2}'])`, in which case the header is not read, a route without the parameter gets `default`, and the parameter is removed from the route before the controller runs. A request that names no version gets `default`, or the oldest version when `default` is `null`, so adding a version does not change which version such a request resolves to. Set `default` to move them forward once they all can. An unknown version answers `400` with `{"message": "The API version X is not supported.", "versions": [...]}`. The resolved version is sent back in the same header, and in header mode the response carries `Vary` on it.
+- Translation: a request of version V runs `request()` of each change of the later versions, oldest first, on the JSON body, or on the query of `details` and batch requests, before the request is authorized and validated: the package checks the translated body as any other. Its response runs their `response()`, newest first, on the JSON body, with the status in `$context->status`: errors that the package renders (`422`, `403`, `409`, `428`) are translated too. `endpoints()` (every endpoint by default, as `Endpoint` cases or their names) and `appliesTo($resource)` (every resource by default) narrow a change. A request of the current version runs no change.
+- A change returns the translated body. `$context->request` is the live request: a change must not modify it.
+- `ApiVersions` is applied after the extensions listed before it and after the middleware of the route: list it first in `rest.extensions`. A GET rewrite replaces the query parameters, not the query string of the URL, the query of a POST request is not translated, and a GET request that also carries a JSON body reads that body before the translated query.
+- `ApiVersionContext` holds `resource` (the class), `endpoint`, `version`, the `request` and the response `status` (`null` for `request()`). A change reads only this context and the JSON, so it does not depend on how the package builds the body.
+- A response that no change altered is sent as the package rendered it. A response that a change altered is encoded again with its encoding options and `JSON_PRESERVE_ZERO_FRACTION`; `response()` receives an empty JSON object, or one whose keys are `0`, `1`, `2`…, as a `stdClass`, so it stays an object wherever a change moves it.
+- `Lomkit\Rest\ApiVersions\ApiVersionResolved` is dispatched once per request with `version`, `requested` (whether the request named it), `resource` and `endpoint`, and can be queued: count it to see which versions are still in use before removing one.
+- Not translated: the responses of middleware that runs before the extension middleware (`auth`, `throttle`, `can`), the `Precognition-Validate-Only` header, a route whose `withoutMiddleware()` removes the extension middleware, and `Rest::search()` or queued actions, which do not go through HTTP. A configuration error (`default` that is not a version, an empty `versions`, a class that does not extend `ApiVersionChange`) throws `Lomkit\Rest\Exceptions\InvalidConfigException` on the first request.
+
 ## Artisan commands shipped by the package
 
 - `rest:resource {Name} --model=Model` — generate a Resource. Without `--model`, the model is guessed from the name (`PostResource` → `App\Models\Post`) when that class exists; otherwise the `$model` line is left out and the command warns.

@@ -1,5 +1,11 @@
 # Upgrade Guide
 
+## 3.7 additions
+
+Version 3.7 adds features. Nothing changes for an application that does not list the new extension.
+
+- `Lomkit\Rest\ApiVersions\ApiVersions`, an extension that the package ships, serves older shapes of the API. List it in `rest.extensions` and declare the versions in the new `rest.api_versions` key, oldest first, each with the `Lomkit\Rest\ApiVersions\ApiVersionChange` classes it introduced. A request names its version in the `Api-Version` header, or in a route parameter named by `rest.api_versions.route_parameter`; without one, it gets `rest.api_versions.default`, or the oldest version. Each change translates the request of an older version before it is authorized and validated, and its response, errors included, on the way out. `Lomkit\Rest\ApiVersions\ApiVersionResolved` is dispatched for each request. See the skill for the details.
+
 ## 3.6 additions
 
 Version 3.6 adds features. It also removes two public methods that 3.x released, removes the French lines, and changes seven behaviours, three of Typesense searches, one of Algolia searches, one of the search body, one of text searches and one of engine instructions, so check these first:

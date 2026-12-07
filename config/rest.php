@@ -282,4 +282,33 @@ return [
 
     'disabled_extensions' => [],
 
+    /*
+    |--------------------------------------------------------------------------
+    | API Versions
+    |--------------------------------------------------------------------------
+    |
+    | Read only when Lomkit\Rest\ApiVersions\ApiVersions is listed in the
+    | extensions above. Each version maps to the ApiVersionChange classes
+    | it introduced, oldest version first: the last one is the current
+    | shape of the package. A request of an older version runs the
+    | request() of each later change, oldest first, and its response runs
+    | their response(), newest first.
+    |
+    | The version is read from the header, or from the route parameter
+    | when one is named, such as 'version' for routes registered under
+    | Route::prefix('{version}') with a where() constraint. A request
+    | without one gets the default version, or the oldest version when the
+    | default is null, so adding a version does not change the version of
+    | such requests. Version names must not be integers. The resolved
+    | version is sent back in the header.
+    |
+    */
+
+    'api_versions' => [
+        'header' => 'Api-Version',
+        'route_parameter' => null,
+        'default' => null,
+        'versions' => [],
+    ],
+
 ];
