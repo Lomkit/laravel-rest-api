@@ -20,6 +20,7 @@ final readonly class EngineIndex
         public ?string $resource = null,
         public bool $lists = false,
         public ?TieBreaker $tieBreaker = null,
+        public bool $keepsTypedWords = false,
     ) {}
 
     public function capabilities(): TextCapabilities

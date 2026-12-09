@@ -1,5 +1,11 @@
 # Upgrade Guide
 
+## 3.7 additions
+
+Version 3.7 adds features.
+
+- `ScoutEngine::keepsTypedWords(bool $keeps = true)` sends the search engine the words of the text as they were typed, instead of their letters and digits. By default, the engine receives the terms of each word separated by spaces: `INV-2026-41` reaches it as `INV 2026 41`, and on a model that searches several attributes the engine can match these terms in different attributes of one document, such as `INV` in a number and `41` at the start of a postal code. With `keepsTypedWords()`, the engine receives `INV-2026-41`, and its tokenisation and the settings of the index decide how to split it: on Typesense, `symbols_to_index` with `-` keeps it as one token. The words are separated by single spaces, and a word without a letter or a digit, such as `*` or `-`, is left out; a text without terms still matches no row without calling the engine. The engine also reads its own query syntax in the typed words: on Typesense, for example, a word that starts with `-` excludes the documents that hold it. The rows still stay inside the perimeter, the `RestrictsEngineQueries` restrictions, the instructions and the client filters. Without the option, nothing changes.
+
 ## 3.6 additions
 
 Version 3.6 adds features. It also removes two public methods that 3.x released, removes the French lines, and changes seven behaviours, three of Typesense searches, one of Algolia searches, one of the search body, one of text searches and one of engine instructions, so check these first:
@@ -1395,7 +1401,7 @@ What the text matches:
 
 - With `ScoutEngine`, `search.text` matches the attributes your index searches (with the `database` and `collection` engines, every key of `toSearchableArray()`); fields' `->searchable()` does not restrict them. Index only attributes that every user who can list the resource may read.
 - Totals and pages follow the index perimeter: use `withoutPerimeter()` only when every such user may see every indexed row.
-- The engine receives the words of the text: its letters and digits, separated by single spaces. The other characters separate words, so the query syntax of the engine, such as quotes or `-`, has no effect. `search.text.mode` accepts `words` only.
+- The engine receives the words of the text: its letters and digits, separated by single spaces. The other characters separate words, so the query syntax of the engine, such as quotes or `-`, has no effect. Since 3.7, `ScoutEngine::keepsTypedWords()` sends the words as they were typed instead (see [3.7 additions](#37-additions)). `search.text.mode` accepts `words` only.
 - A search engine may relax a text that finds nothing: it can drop words, tolerate typos, or match the last word as a prefix, so a text can return rows that hold only some of its words. The rows always stay inside the perimeter, the `RestrictsEngineQueries` restrictions, the instructions and the client filters, which the engine applies as strict filters. Relevance is tuned in the engine, for example through `typesenseSearchParameters()` or the settings of the index. To find an exact code, declare it in `filterable()` and compare it with `=`.
 - A blank text runs the normal SQL search, with its whole grammar, unless the request asks for the engine on a resource that serves its lists (`"source": "engine"` with `ScoutEngine::servesLists()`, see [3.6 additions](#36-additions)). A text without a letter or a digit takes the same grammar and, since 3.6, matches no row: the engine never receives it, so it cannot relax it into matches (see [3.6 additions](#36-additions)).
 

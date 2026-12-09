@@ -60,11 +60,11 @@ final readonly class EngineBuilder
 
     private function query(): string
     {
-        if ($this->text !== null) {
-            return implode(' ', $this->text->terms());
+        if ($this->text === null) {
+            return $this->lists()->matchAll();
         }
 
-        return $this->lists()->matchAll();
+        return implode(' ', $this->index->keepsTypedWords ? $this->text->words() : $this->text->terms());
     }
 
     /**

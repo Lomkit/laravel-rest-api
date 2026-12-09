@@ -11,6 +11,7 @@ use Lomkit\Rest\Text\Engine\EnginePage;
 use Lomkit\Rest\Text\Engine\EngineQuery;
 use Lomkit\Rest\Text\TextQuery;
 use Lomkit\Rest\Text\TextTarget;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -67,6 +68,27 @@ class EngineQueryCompilationTest extends EngineQueryTestCase
         $this->assertSame([], $builder->options);
         $this->assertNull($builder->callback);
         $this->assertNull($builder->queryCallback);
+    }
+
+    #[Test]
+    #[DataProvider('typedWords')]
+    public function it_sends_the_terms_of_the_text_or_its_typed_words_to_the_engine(bool $keepsTypedWords, string $query): void
+    {
+        $engine = new RecordingCollectionEngine;
+        $this->useEngine($engine);
+
+        $this->search($this->engine()->keepsTypedWords($keepsTypedWords), 'INV-2026-41  *  jane.doe@example.org')->page(10, 1);
+
+        $this->assertSame($query, $engine->searches[0]->query);
+    }
+
+    /** @return array<string, array{bool, string}> */
+    public static function typedWords(): array
+    {
+        return [
+            'the terms by default' => [false, 'INV 2026 41 jane doe example org'],
+            'the typed words with a term' => [true, 'INV-2026-41 jane.doe@example.org'],
+        ];
     }
 
     #[Test]
