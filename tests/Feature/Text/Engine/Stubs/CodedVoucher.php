@@ -11,4 +11,4 @@ use Lomkit\Rest\Tests\Fixtures\Ledger\Voucher;
 #[Table('vouchers')]
 #[Unguarded]
 #[UsePolicy(OpenLedgerPolicy::class)]
-class SymbolVoucher extends Voucher {}
+class CodedVoucher extends Voucher {}

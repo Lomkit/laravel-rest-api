@@ -10,9 +10,9 @@ use Lomkit\Rest\Text\ScoutEngine;
 use Lomkit\Rest\Text\TextSearch;
 
 #[WithoutPerimeter]
-class SymbolVoucherResource extends Resource
+class CodedVoucherResource extends Resource
 {
-    public static string $model = SymbolVoucher::class;
+    public static string $model = CodedVoucher::class;
 
     #[\Override]
     public function fields(): array

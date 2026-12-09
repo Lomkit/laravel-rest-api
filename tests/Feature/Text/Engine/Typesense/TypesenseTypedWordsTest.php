@@ -4,8 +4,8 @@ namespace Lomkit\Rest\Tests\Feature\Text\Engine\Typesense;
 
 use Illuminate\Support\Facades\Route;
 use Lomkit\Rest\Facades\Rest;
-use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\SymbolVoucher;
-use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\SymbolVoucherController;
+use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\CodedVoucher;
+use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\CodedVoucherController;
 use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\TypedWordVoucherController;
 use Lomkit\Rest\Tests\Fixtures\Ledger\Voucher;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,9 +16,9 @@ use PHPUnit\Framework\Attributes\Test;
 #[Group('typesense')]
 class TypesenseTypedWordsTest extends TypesenseTestCase
 {
-    private const array SYMBOL_SCHEMA = [
+    /** The default tokenisation of Typesense: no `symbols_to_index`, no `token_separators`. */
+    private const array CODED_SCHEMA = [
         'collection-schema' => [
-            'symbols_to_index' => ['-'],
             'fields' => [
                 ['name' => 'code', 'type' => 'string', 'sort' => true],
                 ['name' => 'title', 'type' => 'string'],
@@ -35,8 +35,9 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
 
         Voucher::query()->create(['id' => 7, 'code' => 'INV-2026-41', 'number' => 7, 'team' => 'red', 'title' => 'Report 87745', 'price' => 2, 'active' => true]);
         Voucher::query()->create(['id' => 8, 'code' => 'INV-2026-50', 'number' => 8, 'team' => 'red', 'title' => 'Report 41120', 'price' => 3, 'active' => true]);
+        Voucher::query()->create(['id' => 9, 'code' => 'INV-2026-4100', 'number' => 9, 'team' => 'red', 'title' => 'Jean-Pierre', 'price' => 4, 'active' => true]);
         $this->collections->drop($this->collection);
-        SymbolVoucher::query()
+        CodedVoucher::query()
             ->withTrashed()
             ->get()
             ->searchable();
@@ -47,7 +48,7 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
     {
         parent::defineEnvironment($app);
 
-        $app['config']->set('scout.typesense.model-settings.'.SymbolVoucher::class, self::SYMBOL_SCHEMA);
+        $app['config']->set('scout.typesense.model-settings.'.CodedVoucher::class, self::CODED_SCHEMA);
     }
 
     #[\Override]
@@ -56,35 +57,15 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
         parent::defineRoutes($router);
 
         Route::prefix('api')->group(function (): void {
-            Rest::resource('symbol-vouchers', SymbolVoucherController::class);
+            Rest::resource('coded-vouchers', CodedVoucherController::class);
             Rest::resource('typed-word-vouchers', TypedWordVoucherController::class);
         });
     }
 
-    #[Test]
-    public function it_finds_a_typed_word_whole_when_the_engine_keeps_typed_words(): void
-    {
-        $response = $this->search('typed-word-vouchers', ['text' => ['value' => 'INV-2026-41']]);
-
-        $response->assertOk()
-            ->assertJsonPath('data.*.id', [7])
-            ->assertJsonPath('total', 1);
-    }
-
-    #[Test]
-    public function it_matches_the_terms_of_a_typed_word_across_fields_by_default(): void
-    {
-        $response = $this->search('symbol-vouchers', ['text' => ['value' => 'INV-2026-41']]);
-
-        $response->assertOk()
-            ->assertJsonPath('data.*.id', [8])
-            ->assertJsonPath('total', 1);
-    }
-
     /** @param list<int> $ids */
     #[Test]
-    #[DataProvider('hyphens')]
-    public function it_keeps_a_leading_hyphen_in_the_word_when_the_collection_indexes_it(string $text, array $ids): void
+    #[DataProvider('querySyntax')]
+    public function it_lets_the_engine_read_its_query_syntax_in_the_typed_words(string $text, array $ids): void
     {
         $response = $this->search('typed-word-vouchers', ['text' => ['value' => $text]]);
 
@@ -94,12 +75,25 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
     }
 
     /** @return array<string, array{string, list<int>}> */
-    public static function hyphens(): array
+    public static function querySyntax(): array
     {
         return [
-            'a hyphenated word alone' => ['-report', [8, 7, 5, 4, 3, 1]],
-            'a word and a hyphenated word' => ['INV-2026-41 -report', [7]],
+            'a code, its last part matched as a prefix' => ['INV-2026-41', [7, 9]],
+            'a code in quotes, matched exactly' => ['"INV-2026-41"', [7]],
+            'a hyphen inside a word' => ['jean-pierre', [9]],
+            'a leading hyphen, which excludes the word' => ['-report', [9, 2]],
+            'a code in quotes and an exclusion' => ['"INV-2026-41" -report', []],
         ];
+    }
+
+    #[Test]
+    public function it_sends_the_terms_without_the_query_syntax_by_default(): void
+    {
+        $response = $this->search('coded-vouchers', ['text' => ['value' => '-report']]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.*.id', [8, 7, 5, 4, 3, 1])
+            ->assertJsonPath('total', 6);
     }
 
     #[Test]
