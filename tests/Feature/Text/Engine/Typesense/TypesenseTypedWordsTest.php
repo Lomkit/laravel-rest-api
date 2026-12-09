@@ -81,6 +81,27 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
             ->assertJsonPath('total', 1);
     }
 
+    /** @param list<int> $ids */
+    #[Test]
+    #[DataProvider('hyphens')]
+    public function it_keeps_a_leading_hyphen_in_the_word_when_the_collection_indexes_it(string $text, array $ids): void
+    {
+        $response = $this->search('typed-word-vouchers', ['text' => ['value' => $text]]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.*.id', $ids)
+            ->assertJsonPath('total', count($ids));
+    }
+
+    /** @return array<string, array{string, list<int>}> */
+    public static function hyphens(): array
+    {
+        return [
+            'a hyphenated word alone' => ['-report', [8, 7, 5, 4, 3, 1]],
+            'a word and a hyphenated word' => ['INV-2026-41 -report', [7]],
+        ];
+    }
+
     #[Test]
     #[DataProvider('termless')]
     public function it_matches_nothing_without_searching_for_a_text_without_terms_when_the_engine_keeps_typed_words(string $text): void

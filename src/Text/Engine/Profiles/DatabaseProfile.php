@@ -18,10 +18,13 @@ use Lomkit\Rest\Text\Engine\ScoutModel;
 use Lomkit\Rest\Text\Engine\Totals\EngineTotals;
 use Lomkit\Rest\Text\TextTarget;
 
-final readonly class DatabaseProfile implements AppliesRowRestrictions, ComparesColumns, ComputesTotals, FiltersWithGroups, ListsWithoutText, RanksByKey
+final readonly class DatabaseProfile implements AppliesRowRestrictions, ComparesColumns, ComputesTotals, EscapesTypedWords, FiltersWithGroups, ListsWithoutText, RanksByKey
 {
     use MeasuresNumbers;
     use PlainLiterals;
+
+    /** The connections whose LIKE reads a backslash as its escape character by default. */
+    private const array BACKSLASH_LIKE = ['mysql', 'mariadb', 'pgsql'];
 
     public function __construct(private DatabaseEngine $engine) {}
 
@@ -59,6 +62,20 @@ final readonly class DatabaseProfile implements AppliesRowRestrictions, Compares
     public function listSortKeys(): int
     {
         return PHP_INT_MAX;
+    }
+
+    /**
+     * Scout puts the text in a LIKE pattern as it is: escape the wildcards of the typed words where the connection allows it.
+     * SQLite and SQL Server have no default escape character, so their wildcards stay.
+     */
+    #[\Override]
+    public function typedWords(string $words, ScoutModel $model): string
+    {
+        if (! in_array($model->model()->getConnection()->getDriverName(), self::BACKSLASH_LIKE, true)) {
+            return $words;
+        }
+
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $words);
     }
 
     #[\Override]

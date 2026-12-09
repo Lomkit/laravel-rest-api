@@ -9,6 +9,7 @@ use Lomkit\Rest\Exceptions\InvalidTextSearchException;
 use Lomkit\Rest\Fields\SortDirection;
 use Lomkit\Rest\Query\Trashed;
 use Lomkit\Rest\Text\Engine\Groups\FilterTree;
+use Lomkit\Rest\Text\Engine\Profiles\EscapesTypedWords;
 use Lomkit\Rest\Text\Engine\Profiles\FiltersWithGroups;
 use Lomkit\Rest\Text\Engine\Profiles\ListsWithoutText;
 use Lomkit\Rest\Text\TextQuery;
@@ -64,7 +65,14 @@ final readonly class EngineBuilder
             return $this->lists()->matchAll();
         }
 
-        return implode(' ', $this->index->keepsTypedWords ? $this->text->words() : $this->text->terms());
+        if (! $this->index->keepsTypedWords) {
+            return implode(' ', $this->text->terms());
+        }
+
+        $words = implode(' ', $this->text->words());
+        $profile = $this->index->profile;
+
+        return $profile instanceof EscapesTypedWords ? $profile->typedWords($words, $this->index->model) : $words;
     }
 
     /**
