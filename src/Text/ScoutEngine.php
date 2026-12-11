@@ -11,6 +11,7 @@ use Lomkit\Rest\Text\Engine\IndexAttributes;
 use Lomkit\Rest\Text\Engine\PerimeterDeclaration;
 use Lomkit\Rest\Text\Engine\Profiles\EngineProfiles;
 use Lomkit\Rest\Text\Engine\Profiles\ListsWithoutText;
+use Lomkit\Rest\Text\Engine\Profiles\ReadsTypedWords;
 use Lomkit\Rest\Text\Engine\ScoutModel;
 use Lomkit\Rest\Text\Engine\ServerAttributeNames;
 use Lomkit\Rest\Text\Engine\TieBreaker;
@@ -193,6 +194,10 @@ final readonly class ScoutEngine implements ListingTextSearch
         $model = ScoutModel::tryFrom($target->model) ?? throw InvalidTextSearchException::unsearchableModel($target->resource, $target->model::class);
         $profile = EngineProfiles::forTarget($target);
         $profile->ensureUsableBy($target);
+
+        if ($this->keepsTypedWords && $profile instanceof ReadsTypedWords) {
+            $profile->ensureTypedWordsUsableBy($target);
+        }
 
         if ($this->lists && ! $profile instanceof ListsWithoutText) {
             throw InvalidTextSearchException::unlistedEngine($target->resource, $profile->name());

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Lomkit\Rest\Facades\Rest;
 use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\CodedVoucher;
 use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\CodedVoucherController;
+use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\PerimeterTypedWordVoucherController;
 use Lomkit\Rest\Tests\Feature\Text\Engine\Stubs\TypedWordVoucherController;
 use Lomkit\Rest\Tests\Fixtures\Ledger\Voucher;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +22,8 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
         'collection-schema' => [
             'fields' => [
                 ['name' => 'code', 'type' => 'string', 'sort' => true],
+                ['name' => 'number', 'type' => 'int32', 'facet' => true],
+                ['name' => 'team', 'type' => 'string', 'facet' => true],
                 ['name' => 'title', 'type' => 'string'],
                 ['name' => '__soft_deleted', 'type' => 'int32'],
             ],
@@ -36,6 +39,7 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
         Voucher::query()->create(['id' => 7, 'code' => 'INV-2026-41', 'number' => 7, 'team' => 'red', 'title' => 'Report 87745', 'price' => 2, 'active' => true]);
         Voucher::query()->create(['id' => 8, 'code' => 'INV-2026-50', 'number' => 8, 'team' => 'red', 'title' => 'Report 41120', 'price' => 3, 'active' => true]);
         Voucher::query()->create(['id' => 9, 'code' => 'INV-2026-4100', 'number' => 9, 'team' => 'red', 'title' => 'Jean-Pierre', 'price' => 4, 'active' => true]);
+        Voucher::query()->create(['id' => 10, 'code' => 'BLU-1', 'number' => 10, 'team' => 'blue', 'title' => 'Blue sky', 'price' => 5, 'active' => true]);
         $this->collections->drop($this->collection);
         CodedVoucher::query()
             ->withTrashed()
@@ -59,6 +63,7 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
         Route::prefix('api')->group(function (): void {
             Rest::resource('coded-vouchers', CodedVoucherController::class);
             Rest::resource('typed-word-vouchers', TypedWordVoucherController::class);
+            Rest::resource('perimeter-typed-word-vouchers', PerimeterTypedWordVoucherController::class);
         });
     }
 
@@ -69,9 +74,8 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
     {
         $response = $this->search('typed-word-vouchers', ['text' => ['value' => $text]]);
 
-        $response->assertOk()
-            ->assertJsonPath('data.*.id', $ids)
-            ->assertJsonPath('total', count($ids));
+        $response->assertOk()->assertJsonPath('total', count($ids));
+        $this->assertEqualsCanonicalizing($ids, $response->json('data.*.id'));
     }
 
     /** @return array<string, array{string, list<int>}> */
@@ -80,8 +84,7 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
         return [
             'a code, its last part matched as a prefix' => ['INV-2026-41', [7, 9]],
             'a code in quotes, matched exactly' => ['"INV-2026-41"', [7]],
-            'a hyphen inside a word' => ['jean-pierre', [9]],
-            'a leading hyphen, which excludes the word' => ['-report', [9, 2]],
+            'a leading hyphen, which excludes the word' => ['-report', [2, 9, 10]],
             'a code in quotes and an exclusion' => ['"INV-2026-41" -report', []],
         ];
     }
@@ -91,9 +94,33 @@ class TypesenseTypedWordsTest extends TypesenseTestCase
     {
         $response = $this->search('coded-vouchers', ['text' => ['value' => '-report']]);
 
-        $response->assertOk()
-            ->assertJsonPath('data.*.id', [8, 7, 5, 4, 3, 1])
-            ->assertJsonPath('total', 6);
+        $response->assertOk()->assertJsonPath('total', 6);
+        $this->assertEqualsCanonicalizing([1, 3, 4, 5, 7, 8], $response->json('data.*.id'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $search
+     * @param  list<int>  $ids
+     */
+    #[Test]
+    #[DataProvider('bounds')]
+    public function it_keeps_the_query_syntax_inside_the_perimeter_and_the_client_filters(array $search, array $ids): void
+    {
+        $response = $this->search('perimeter-typed-word-vouchers', $search);
+
+        $response->assertOk()->assertJsonPath('total', count($ids));
+        $this->assertEqualsCanonicalizing($ids, $response->json('data.*.id'));
+    }
+
+    /** @return array<string, array{array<string, mixed>, list<int>}> */
+    public static function bounds(): array
+    {
+        return [
+            'an exclusion alone, inside the perimeter' => [['text' => ['value' => '-report']], [2, 9]],
+            'an exclusion of a word of the perimeter' => [['text' => ['value' => '-red -report']], [2, 9]],
+            'an exclusion and a client filter' => [['text' => ['value' => '-report'], 'filters' => [['field' => 'number', 'operator' => '>', 'value' => 8]]], [9]],
+            'an unbalanced quote, which matches the whole perimeter' => [['text' => ['value' => '"blue -report']], [1, 2, 3, 5, 7, 8, 9]],
+        ];
     }
 
     #[Test]

@@ -5,8 +5,10 @@ namespace Lomkit\Rest\Text\Engine\Profiles;
 use Closure;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
+use Laravel\Scout\Attributes\SearchUsingFullText;
 use Laravel\Scout\Builder;
 use Laravel\Scout\Engines\DatabaseEngine;
+use Lomkit\Rest\Exceptions\InvalidTextSearchException;
 use Lomkit\Rest\Exceptions\TotalsComputationException;
 use Lomkit\Rest\Fields\Field;
 use Lomkit\Rest\Query\Totals\SqlTotals;
@@ -17,8 +19,9 @@ use Lomkit\Rest\Text\Engine\RowRestriction;
 use Lomkit\Rest\Text\Engine\ScoutModel;
 use Lomkit\Rest\Text\Engine\Totals\EngineTotals;
 use Lomkit\Rest\Text\TextTarget;
+use ReflectionMethod;
 
-final readonly class DatabaseProfile implements AppliesRowRestrictions, ComparesColumns, ComputesTotals, EscapesTypedWords, FiltersWithGroups, ListsWithoutText, RanksByKey
+final readonly class DatabaseProfile implements AppliesRowRestrictions, ComparesColumns, ComputesTotals, FiltersWithGroups, ListsWithoutText, RanksByKey, ReadsTypedWords
 {
     use MeasuresNumbers;
     use PlainLiterals;
@@ -65,13 +68,28 @@ final readonly class DatabaseProfile implements AppliesRowRestrictions, Compares
     }
 
     /**
-     * Scout puts the text in a LIKE pattern as it is: escape the wildcards of the typed words where the connection allows it.
-     * SQLite and SQL Server have no default escape character, so their wildcards stay.
+     * A full-text column reads the typed words as its own syntax (MySQL boolean mode throws on `@`), and the LIKE escapes would change its matches.
+     */
+    #[\Override]
+    public function ensureTypedWordsUsableBy(TextTarget $target): void
+    {
+        $model = $target->model;
+
+        if (method_exists($model, 'toSearchableArray') && (new ReflectionMethod($model, 'toSearchableArray'))->getAttributes(SearchUsingFullText::class) !== []) {
+            throw InvalidTextSearchException::fullTextTypedWords($target->resource, $model::class);
+        }
+    }
+
+    /**
+     * Scout puts the text in a LIKE pattern as it is: escape its wildcards where the LIKE of the connection reads a backslash as its escape character.
+     * SQLite and SQL Server have none by default, and neither has MySQL in the NO_BACKSLASH_ESCAPES mode, so there the wildcards stay.
      */
     #[\Override]
     public function typedWords(string $words, ScoutModel $model): string
     {
-        if (! in_array($model->model()->getConnection()->getDriverName(), self::BACKSLASH_LIKE, true)) {
+        $connection = $model->model()->getConnection();
+
+        if (! in_array($connection->getDriverName(), self::BACKSLASH_LIKE, true) || self::withoutBackslashEscapes($connection->getConfig('modes'))) {
             return $words;
         }
 
@@ -181,5 +199,20 @@ final readonly class DatabaseProfile implements AppliesRowRestrictions, Compares
         $keys = array_map(fn (mixed $row): int|string => $row instanceof Model ? $model->keyOf($row) : $model->key($row), $paginator->items());
 
         return new EnginePage(array_values($keys), $paginator->total());
+    }
+
+    private static function withoutBackslashEscapes(mixed $modes): bool
+    {
+        if (! is_array($modes)) {
+            return false;
+        }
+
+        foreach ($modes as $mode) {
+            if (is_string($mode) && strtoupper(trim($mode)) === 'NO_BACKSLASH_ESCAPES') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -148,6 +148,11 @@ final class InvalidTextSearchException extends LogicException
         return new self("The ScoutEngine of the resource [{$resource}] serves its lists on request with ->servesLists(), but the profile of the engine [{$engine}] does not implement Lomkit\\Rest\\Text\\Engine\\Profiles\\ListsWithoutText, so a list without text cannot run on it. Implement ListsWithoutText in the profile of the engine, or remove ->servesLists() from the text search of [{$resource}] to keep all its lists in SQL.");
     }
 
+    public static function fullTextTypedWords(string $resource, string $model): self
+    {
+        return new self("The ScoutEngine of the resource [{$resource}] keeps the typed words with ->keepsTypedWords(), but its model [{$model}] searches full-text columns on the Scout database driver (#[SearchUsingFullText] on toSearchableArray()): the full-text search reads the typed words as its own syntax and can fail on them, such as an @ in the MySQL boolean mode. Remove ->keepsTypedWords() from the text search of [{$resource}], or #[SearchUsingFullText] from [{$model}].");
+    }
+
     public static function notOnEngine(string $resource): self
     {
         return new self("The text search of the resource [{$resource}] does not run on a search engine.");
