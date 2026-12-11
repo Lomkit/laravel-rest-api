@@ -11,6 +11,7 @@ use Lomkit\Rest\Query\Trashed;
 use Lomkit\Rest\Text\Engine\Groups\FilterTree;
 use Lomkit\Rest\Text\Engine\Profiles\FiltersWithGroups;
 use Lomkit\Rest\Text\Engine\Profiles\ListsWithoutText;
+use Lomkit\Rest\Text\Engine\Profiles\ReadsTypedWords;
 use Lomkit\Rest\Text\TextQuery;
 
 /** @internal */
@@ -60,11 +61,18 @@ final readonly class EngineBuilder
 
     private function query(): string
     {
-        if ($this->text !== null) {
+        if ($this->text === null) {
+            return $this->lists()->matchAll();
+        }
+
+        if (! $this->index->keepsTypedWords) {
             return implode(' ', $this->text->terms());
         }
 
-        return $this->lists()->matchAll();
+        $words = implode(' ', $this->text->words());
+        $profile = $this->index->profile;
+
+        return $profile instanceof ReadsTypedWords ? $profile->typedWords($words, $this->index->model) : $words;
     }
 
     /**

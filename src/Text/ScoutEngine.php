@@ -11,6 +11,7 @@ use Lomkit\Rest\Text\Engine\IndexAttributes;
 use Lomkit\Rest\Text\Engine\PerimeterDeclaration;
 use Lomkit\Rest\Text\Engine\Profiles\EngineProfiles;
 use Lomkit\Rest\Text\Engine\Profiles\ListsWithoutText;
+use Lomkit\Rest\Text\Engine\Profiles\ReadsTypedWords;
 use Lomkit\Rest\Text\Engine\ScoutModel;
 use Lomkit\Rest\Text\Engine\ServerAttributeNames;
 use Lomkit\Rest\Text\Engine\TieBreaker;
@@ -37,6 +38,7 @@ final readonly class ScoutEngine implements ListingTextSearch
         private ?string $tieBreaker = null,
         private array $groupable = [],
         private array $measurable = [],
+        private bool $keepsTypedWords = false,
     ) {}
 
     public static function make(): self
@@ -79,6 +81,11 @@ final readonly class ScoutEngine implements ListingTextSearch
     public function servesLists(bool $serves = true): static
     {
         return $this->with(lists: $serves);
+    }
+
+    public function keepsTypedWords(bool $keeps = true): static
+    {
+        return $this->with(keepsTypedWords: $keeps);
     }
 
     public function tieBreaker(string $attribute): self
@@ -154,7 +161,7 @@ final readonly class ScoutEngine implements ListingTextSearch
      * @param  array<mixed>|null  $groupable
      * @param  array<mixed>|null  $measurable
      */
-    private function with(?array $filterable = null, ?array $sortable = null, ?Closure $perimeter = null, ?array $perimeterAttributes = null, ?array $indexAttributes = null, ?bool $withoutPerimeter = null, ?bool $lists = null, ?string $tieBreaker = null, ?array $groupable = null, ?array $measurable = null): self
+    private function with(?array $filterable = null, ?array $sortable = null, ?Closure $perimeter = null, ?array $perimeterAttributes = null, ?array $indexAttributes = null, ?bool $withoutPerimeter = null, ?bool $lists = null, ?string $tieBreaker = null, ?array $groupable = null, ?array $measurable = null, ?bool $keepsTypedWords = null): self
     {
         return new self(
             filterable: $filterable ?? $this->filterable,
@@ -167,6 +174,7 @@ final readonly class ScoutEngine implements ListingTextSearch
             tieBreaker: $tieBreaker ?? $this->tieBreaker,
             groupable: $groupable ?? $this->groupable,
             measurable: $measurable ?? $this->measurable,
+            keepsTypedWords: $keepsTypedWords ?? $this->keepsTypedWords,
         );
     }
 
@@ -187,6 +195,10 @@ final readonly class ScoutEngine implements ListingTextSearch
         $profile = EngineProfiles::forTarget($target);
         $profile->ensureUsableBy($target);
 
+        if ($this->keepsTypedWords && $profile instanceof ReadsTypedWords) {
+            $profile->ensureTypedWordsUsableBy($target);
+        }
+
         if ($this->lists && ! $profile instanceof ListsWithoutText) {
             throw InvalidTextSearchException::unlistedEngine($target->resource, $profile->name());
         }
@@ -194,6 +206,6 @@ final readonly class ScoutEngine implements ListingTextSearch
         $tieBreaker = $this->tieBreaker === null ? null : TieBreaker::declared($this->tieBreaker, $target->resource, $profile, $this->lists);
         $attributes = IndexAttributes::of($target, $profile, $this->filterable, $this->sortable, $this->perimeterAttributes, $this->lists, $this->indexAttributes, [$this->groupable, $this->measurable]);
 
-        return new EngineIndex($model, $profile, $attributes, $target->resource, $this->lists, $tieBreaker);
+        return new EngineIndex($model, $profile, $attributes, $target->resource, $this->lists, $tieBreaker, $this->keepsTypedWords);
     }
 }
