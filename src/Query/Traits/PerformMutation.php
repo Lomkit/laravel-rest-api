@@ -54,7 +54,7 @@ trait PerformMutation
         if ($mutation['operation'] === 'create') {
             $model = $this->resource::newModel();
         } else {
-            $model = $this->resource::newModel()::query()->findOrFail($key ?? $mutation['key']);
+            $model = $this->mutationQuery()->findOrFail($key ?? $mutation['key']);
         }
 
         $this->resource->authorizeTo(
@@ -67,6 +67,23 @@ trait PerformMutation
             $allAttributes,
             $mutation
         );
+    }
+
+    /**
+     * Build the query that resolves the models a mutation reaches, within the resource's perimeter.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    protected function mutationQuery()
+    {
+        $resource = $this->resource;
+
+        // The perimeter runs in a subquery so that an "or" inside it cannot swallow the
+        // key constraint appended afterwards, which binds tighter than it does
+        return $resource::newModel()::query()
+            ->where(function ($query) use ($resource) {
+                $resource->mutateQuery(app(MutateRequest::class), $query);
+            });
     }
 
     /**

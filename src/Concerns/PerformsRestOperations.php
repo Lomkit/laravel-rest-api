@@ -107,9 +107,6 @@ trait PerformsRestOperations
 
         $operations = DB::transaction(function () use ($request, $resource) {
             return app()->make(QueryBuilder::class, ['resource' => $resource, 'query' => null])
-                ->tap(function ($query) use ($request) {
-                    self::newResource()->mutateQuery($request, $query->toBase());
-                })
                 ->mutate($request->all());
         });
 
